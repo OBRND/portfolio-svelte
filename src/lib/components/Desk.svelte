@@ -1,10 +1,21 @@
 <!-- Decorative objects share the devices' perspective and material palette. -->
 <div class="desk" aria-hidden="true">
 	<div class="board">
+		{#each ['near', 'far'] as end}
+			<div class="sled {end}">
+				<div class="rail-face"></div>
+				<div class="rail-face inner"></div>
+				<div class="foot-rail"></div>
+			</div>
+		{/each}
 		<div class="surface">
 			<div class="desk-mat"></div>
 			<div class="notebook">
 				<div class="pages"></div>
+				<div class="page-edge fore"></div>
+				<div class="page-edge foot"></div>
+				<div class="page-edge head"></div>
+				<div class="spine"></div>
 				<div class="cover">
 					<span class="book-label">FIELD NOTES<span>Ideas / build / repeat</span></span>
 					<span class="book-mark">&lt;/&gt;</span>
@@ -12,8 +23,15 @@
 				<span class="elastic"></span>
 				<span class="bookmark"></span>
 			</div>
-			<div class="pen"><span></span></div>
-			<div class="mouse"><span></span></div>
+			<div class="pen">
+				{#each { length: 8 } as _, i}
+					<div class="barrel" style="--angle: {i * 45}deg; --light: {49 + 37 * Math.cos((i + 1) * Math.PI / 4)}%">
+						<div class="nib"></div>
+					</div>
+				{/each}
+				<div class="pen-cap"></div>
+				<div class="clip"></div>
+			</div>
 			<div class="coffee">
 				<div class="coaster"></div>
 				{#each { length: 24 } as _, i}
@@ -50,10 +68,63 @@
 		transform-style: preserve-3d;
 	}
 
+	/* A folded steel frame at each end, mounted into the underside. */
+	.sled {
+		--tube: calc(var(--W) * 0.033);
+		position: absolute;
+		left: 8%;
+		top: 12%;
+		width: calc(var(--board-depth) * 0.76);
+		height: calc(var(--W) * 0.62);
+		transform-origin: 0 0;
+		transform: translateZ(calc(0px - var(--board-thick))) rotateZ(90deg) rotateX(-90deg);
+		transform-style: preserve-3d;
+	}
+
+	.sled.far {
+		left: 90%;
+	}
+
+	.rail-face {
+		position: absolute;
+		inset: 0;
+		border: var(--tube) solid #353c3f;
+		border-bottom-color: #40474a;
+	}
+
+	.rail-face.inner {
+		transform: translateZ(calc(0px - var(--tube)));
+		border-color: #282e31;
+	}
+
+	.sled::before, .sled::after {
+		content: '';
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		width: var(--tube);
+		transform-origin: left;
+		transform: rotateY(90deg);
+		background: linear-gradient(#272d30, #51595c 24%, #454c4e);
+	}
+
+	.sled::after {
+		left: 100%;
+	}
+
+	.foot-rail {
+		position: absolute;
+		inset: auto 0 0;
+		height: var(--tube);
+		transform-origin: top;
+		transform: rotateX(-90deg);
+		background: #646b6d;
+	}
+
 	.surface {
 		position: absolute;
 		inset: 0;
-		border-radius: calc(var(--u) * 1.8);
+
 		background:
 			linear-gradient(115deg, #ffffff0c, transparent 45%, #00000026),
 			repeating-linear-gradient(2deg, #b08a5c0b 0 1px, transparent 1px 7px),
@@ -78,7 +149,7 @@
 		height: var(--board-thick);
 		transform-origin: 50% 0;
 		transform: rotateX(-90deg);
-		border-radius: 0 0 calc(var(--u) * 1.2) calc(var(--u) * 1.2);
+
 	}
 
 	.left,
@@ -102,7 +173,7 @@
 
 	.desk-mat {
 		position: absolute;
-		inset: 10% 7% 29% 30%;
+		inset: 9% 3% 22% 30%;
 		border-radius: calc(var(--u) * 2);
 		border: 2px solid #ffffff13;
 		background: linear-gradient(120deg, #303534, #202524);
@@ -111,11 +182,12 @@
 
 	.notebook {
 		position: absolute;
-		left: 22%;
-		top: 67%;
-		width: 20%;
-		height: 28%;
-		transform: translateZ(calc(var(--u) * 0.8)) rotateZ(-9deg);
+		--paper: calc(var(--u) * 1.1);
+		left: 82.5%;
+		top: 42%;
+		width: 12%;
+		height: 34%;
+		transform: translateZ(1px) rotateZ(-2deg);
 		transform-style: preserve-3d;
 	}
 
@@ -123,13 +195,57 @@
 	.cover {
 		position: absolute;
 		inset: 0;
-		border-radius: 4px calc(var(--u) * 0.6) calc(var(--u) * 0.6) 4px;
+		border-radius: 1px;
 	}
 
 	.pages {
-		inset: 2% -0.5% -2% 2%;
-		background: #d9d0bb;
-		box-shadow: 0 3px #9c9585, 0 6px #e1d9c6, 0 9px #263d37, 4px 14px 18px #00000055;
+		inset: 0;
+		background: #263e34;
+		box-shadow: 4px 7px 9px #0006;
+	}
+
+	.page-edge {
+		position: absolute;
+		background: repeating-linear-gradient(to bottom, #e3dac7 0 2px, #b6ad98 2px 3px);
+	}
+
+	.foot,
+	.head {
+		top: 100%;
+		width: 100%;
+		height: var(--paper);
+		transform-origin: top;
+		transform: rotateX(90deg);
+	}
+
+	.head {
+		top: 0;
+	}
+
+	.spine {
+		position: absolute;
+		height: 100%;
+		width: var(--paper);
+		background: #263e34;
+		transform-origin: left;
+		transform: rotateY(-90deg);
+	}
+
+	.fore {
+		left: 100%;
+		height: 100%;
+		width: var(--paper);
+		transform-origin: left;
+		transform: rotateY(-90deg);
+		background: repeating-linear-gradient(to right, #e3dac7 0 2px, #b6ad98 2px 3px);
+	}
+
+	.cover, .bookmark {
+		transform: translateZ(var(--paper));
+	}
+
+	.elastic {
+		transform: translateZ(calc(var(--paper) + 1px));
 	}
 
 	.cover {
@@ -161,7 +277,7 @@
 
 	.elastic {
 		position: absolute;
-		inset: -1% 13% -2% auto;
+		inset: 0 13% 0 auto;
 		width: 3.5%;
 		background: #1c3029;
 		box-shadow: 2px 0 2px #00000035;
@@ -177,63 +293,63 @@
 	}
 
 	.pen {
+		--radius: calc(var(--u) * 0.63);
 		position: absolute;
-		left: 45%;
-		top: 73%;
-		width: 1.1%;
-		height: 23%;
-		border-radius: 5px 5px 45% 45%;
-		background: linear-gradient(90deg, #171c20, #51585d 44%, #242a2e 70%);
-		box-shadow: 5px 7px 5px #00000050;
-		transform: translateZ(5px) rotateZ(13deg);
+		left: 95%;
+		top: 47%;
+		width: calc(var(--radius) * 2);
+		height: 24%;
+		transform: rotateZ(-2deg) translateZ(var(--radius));
+		transform-style: preserve-3d;
 	}
 
-	.pen span {
+	.barrel {
 		position: absolute;
-		inset: 7% 22% 65% auto;
-		width: 18%;
-		border-radius: 2px;
-		background: var(--alu-1);
+		left: 29%;
+		width: 42%;
+		height: 100%;
+		transform: rotateY(var(--angle)) translateZ(var(--radius));
+		transform-style: preserve-3d;
+		background: linear-gradient(to bottom, #bdb7a9 0 3%, transparent 3% 68%, #b6a17c 68% 71%, transparent 71%),
+			color-mix(in srgb, #626d73 var(--light), #14191d);
 	}
 
-	.mouse {
+	.nib {
 		position: absolute;
-		right: 9%;
-		top: 35%;
-		width: 7%;
-		height: 22%;
-		border-radius: 46% 46% 44% 44%;
-		background: radial-gradient(ellipse at 40% 30%, #eff0f2, var(--alu-1) 40%, var(--alu-3) 90%);
-		box-shadow: inset -3px -5px 5px #00000025, 3px 8px 0 var(--alu-edge), 5px 15px 16px #00000050;
-		transform: translateZ(calc(var(--u) * 1.8)) rotateZ(-8deg);
+		top: 100%;
+		width: 100%;
+		height: calc(var(--radius) * 3.86);
+		transform-origin: top;
+		transform: rotateX(-15deg);
+		clip-path: polygon(0 0, 100% 0, 50% 100%);
+		background: color-mix(in srgb, #e3dfd5 var(--light), #565958);
 	}
 
-	.mouse::before {
-		content: '';
+	.pen-cap {
 		position: absolute;
-		left: 50%;
-		top: 1%;
-		height: 37%;
-		width: 1px;
-		background: var(--alu-3);
+		width: 108%;
+		aspect-ratio: 1;
+		top: 0;
+		left: -4%;
+		border-radius: 50%;
+		background: #aaa99f;
+		transform: translateY(-50%) rotateX(90deg);
 	}
 
-	.mouse span {
+	.clip {
 		position: absolute;
-		left: 44%;
-		top: 18%;
-		width: 12%;
-		height: 18%;
-		border-radius: 20px;
-		background: linear-gradient(90deg, #282c30, #5f656c, #282c30);
+		inset: 4% 30% 62%;
+		border-radius: 2px 2px 50% 50%;
+		background: linear-gradient(90deg, #696d6a, #f0eee3 54%, #9b9e97);
+		transform: translateZ(calc(var(--radius) * 1.32));
 	}
 
 	.coffee {
 		--cup: calc(var(--u) * 13);
 		--cup-h: calc(var(--u) * 12);
 		position: absolute;
-		left: 6%;
-		top: 16%;
+		left: 15%;
+		top: 7%;
 		width: var(--cup);
 		height: var(--cup);
 		transform-style: preserve-3d;
@@ -285,18 +401,25 @@
 		width: calc(var(--W) * 1.85);
 	}
 
+	:global(.showcase.compact) .coffee {
+		left: 85%;
+		top: 7%;
+	}
+
+	:global(.showcase.compact) .desk-mat {
+		inset: 9% 24% 29% 25%;
+	}
+
 	:global(.showcase.compact) .notebook {
-		left: 5%;
-		width: 25%;
-		top: 62%;
-		height: 33%;
+		left: 75%;
+		width: 16%;
+		top: 64%;
+		height: 27%;
 	}
 
 	:global(.showcase.compact) .pen {
-		left: 34%;
-	}
-
-	:global(.showcase.compact) .mouse {
-		display: none;
+		left: 94%;
+		top: 68%;
+		height: 19%;
 	}
 </style>

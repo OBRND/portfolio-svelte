@@ -108,6 +108,14 @@
 	let phoneRig = $state<HTMLElement | null>(null);
 	let phoneEl = $state<HTMLElement | null>(null);
 
+	let caption = $state<HTMLElement | null>(null);
+	let display = $state<HTMLElement | null>(null);
+	let wall = $state<HTMLElement | null>(null);
+	let screenGlare = $state<HTMLElement | null>(null);
+	let phoneGlare = $state<HTMLElement | null>(null);
+	let mobilePanel = $state<HTMLElement | null>(null);
+	let webPanel = $state<HTMLElement | null>(null);
+
 	let compact = $state(false);
 
 	let mi = $state(0);
@@ -225,14 +233,13 @@
 
 	/* ---- Screen transitions ------------------------------------------------ */
 
-	/** The incoming screenshot is wiped on in the direction of travel. */
+	/** Slide both screenshots within the display using compositor transforms. */
 	function shotIn(_node: Element, { dir }: { dir: number }) {
 		return {
-			duration: $reducedMotion ? 0 : 900,
+			duration: $reducedMotion ? 0 : 560,
 			easing: cubicInOut,
 			css: (t: number, u: number) => `
-				clip-path: inset(${dir > 0 ? u * 100 : 0}% 0 ${dir > 0 ? 0 : u * 100}% 0);
-				transform: scale(${1 + u * 0.18});
+				transform: translate3d(0, ${dir * u * 100}%, 0);
 				z-index: 2;
 			`
 		};
@@ -241,19 +248,19 @@
 	/** The outgoing one sinks back and dims underneath it. */
 	function shotOut(_node: Element, { dir }: { dir: number }) {
 		return {
-			duration: $reducedMotion ? 0 : 900,
+			duration: $reducedMotion ? 0 : 560,
 			easing: cubicInOut,
 			css: (t: number, u: number) => `
 				transform: translate3d(0, ${dir * u * -9}%, 0) scale(${1 - u * 0.08});
-				filter: brightness(${1 - u * 0.65});
+				opacity: ${1 - u * 0.4};
 			`
 		};
 	}
 
 	function textIn(_node: Element, { dir }: { dir: number }) {
 		return {
-			duration: $reducedMotion ? 0 : 800,
-			delay: $reducedMotion ? 0 : 160,
+			duration: $reducedMotion ? 0 : 480,
+			delay: $reducedMotion ? 0 : 70,
 			easing: quintOut,
 			css: (t: number, u: number) => `transform: translate3d(0, ${dir * u * 36}px, 0); opacity: ${t};`
 		};
@@ -291,7 +298,7 @@
 
 	const clamp01 = (n: number) => Math.min(Math.max(n, 0), 1);
 	const seg = (p: number, [a, b]: readonly [number, number]) => clamp01((p - a) / (b - a));
-	const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+	const ease = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
 	const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 	let phoneHeight = 0;
@@ -308,7 +315,17 @@
 	let phoneOff = false;
 	let deskOff = false;
 
+	let lastPose: { up: number; open: number; zoom: number } | undefined;
+
+	let scrollProgress = 0;
+
 	function update(p: number) {
+		const captionProgress = Math.min(p, 1 / 11);
+		if (caption && (!lastPose || captionProgress !== Math.min(scrollProgress, 1 / 11))) {
+			caption.style.opacity = String(clamp01(1 - captionProgress * 11));
+			caption.style.transform = `translate3d(0, ${-160 * captionProgress}px, 0)`;
+		}
+		scrollProgress = p;
 		if (!rig || !phoneRig || !track || !stageW) return;
 		const w = stageW;
 		const h = stageH;
@@ -320,11 +337,15 @@
 		const open = reduced ? (p < 0.5 ? 0 : 1) : ease(seg(p, T.open));
 		const zoom = reduced ? (p < 0.5 ? 0 : 1) : ease(seg(p, T.zoom));
 		const up = rise * (1 - fall);
+		// Keep the resting frames still while scroll continues between acts.
+		const previous = lastPose;
+		if (lastPose?.up === up && lastPose.open === open && lastPose.zoom === zoom) return;
+		lastPose = { up, open, zoom };
 		const out = 1 - zoom;
 
 		/* Laptop. */
 		const displayH = compact ? w * 0.55 : h;
-		const scale0 = compact ? 0.48 : 0.4;
+		const scale0 = compact ? 0.48 : 0.32;
 		// Geometric, not linear: a zoom that covers equal ratios in equal
 		// scroll reads as constant speed; a linear one crawls then lunges.
 		const scale = Math.pow(scale0, out);
@@ -333,68 +354,89 @@
 		const rx = mix(-27, -13, open) * out;
 		const ry = mix(-34, -20, open) * out * side;
 		// Sits off-centre while the phone shares the table with it.
-		const homeX = (compact ? 0.16 : 0.1) * w * (1 - open);
+		const homeX = (compact ? 0.16 : -0.015) * w * (1 - open);
 		// A closed laptop sits below the lid's own centre; lift it into frame.
-		const homeY = mix(-0.25, -0.07, open) * out * displayH + (compact ? mix(-0.06, -0.2, zoom) * h : 0);
+		const homeY = mix(compact ? -0.32 : -0.35, -0.07, open) * out * displayH + (compact ? mix(-0.06, -0.2, zoom) * h : 0);
 		// While the phone has the stage, the laptop backs off into the dark.
 		const lapX = homeX - side * up * 0.1 * w;
 		const lapY = homeY + up * 0.06 * h;
 		const lapScale = scale * (1 - up * 0.22);
 
-		rig.style.transform = `translate3d(${lapX.toFixed(1)}px, ${lapY.toFixed(1)}px, 0) scale3d(${lapScale.toFixed(4)}, ${lapScale.toFixed(4)}, ${lapScale.toFixed(4)}) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
-		if (lid) lid.style.transform = `rotateX(${mix(-84, 9 * out, open).toFixed(2)}deg)`;
-		if (deskRig) deskRig.style.transform = `translate3d(${homeX.toFixed(1)}px, ${homeY.toFixed(1)}px, 0) scale3d(${scale.toFixed(4)}, ${scale.toFixed(4)}, ${scale.toFixed(4)}) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+		const camera = `translate3d(${lapX.toFixed(1)}px, ${lapY.toFixed(1)}px, 0) scale3d(${lapScale.toFixed(4)}, ${lapScale.toFixed(4)}, ${lapScale.toFixed(4)}) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+		rig.style.transform = camera;
+		const nextDeskOff = zoom >= 1 / 2.6 || (compact && up === 1);
+		if (deskRig && !nextDeskOff) deskRig.style.transform = camera;
+		if (lid && (previous?.open !== open || previous.zoom !== zoom)) {
+			lid.style.transform = `rotateX(${mix(-89.5, 9 * out, open).toFixed(2)}deg)`;
+		}
 
 		/* Phone: lying on the laptop's table, or standing to face you. */
-		const k = scale / scale0;
-		const lapWidth = (compact ? 0.88 : 1) * w * scale0;
-		const sTable = phoneHeight > 0 ? (lapWidth * 0.46) / phoneHeight : 0.4;
-		// Position the resting phone on the same physical plane as the desk.
-		// Rotate its centre with the board before interpolating toward the reader.
-		const unit = w * (compact ? 0.0088 : 0.01);
-		const bezel = compact ? unit * 1.8 : Math.max(10, unit * 1.3);
-		const lidH = displayH + bezel * 2;
-		const ax = rx * Math.PI / 180;
-		const ay = ry * Math.PI / 180;
-		const deskX = (compact ? 0.65 : -0.94) * (compact ? w * 0.88 : w);
-		const deskZ = lidH * 0.68;
-		const phoneDepth = phoneHeight * 0.4615 * 0.0765 * sTable / scale0;
-		const deskY = lidH / 2 + unit * 1.5 + 3 - phoneDepth;
-		const turnedZ = -Math.sin(ay) * deskX + Math.cos(ay) * deskZ;
-		const table = {
-			x: homeX + (Math.cos(ay) * deskX + Math.sin(ay) * deskZ) * scale,
-			y: homeY + (Math.cos(ax) * deskY - Math.sin(ax) * turnedZ) * scale,
-			z: (Math.sin(ax) * deskY + Math.cos(ax) * turnedZ) * scale,
-			s: sTable * k,
-			rx,
-			ry,
-			lay: 90,
-			yaw: compact ? 24 : -16
-		};
-		const show = {
-			x: compact ? 0 : -0.17 * w,
-			y: compact ? -0.2 * h : 0.02 * h,
-			s: 1,
-			rx: 0,
-			ry: compact ? 0 : -14,
-			lay: 0,
-			yaw: 0
-		};
-		// It lifts in an arc rather than sliding straight across.
-		const arc = Math.sin(up * Math.PI) * 0.07 * h;
-		const px = mix(table.x, show.x, up);
-		const py = mix(table.y, show.y, up) - arc;
-		const ps = mix(table.s, show.s, up);
-		phoneRig.style.transform =
-			`translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, ${(table.z * (1 - up)).toFixed(1)}px) scale3d(${ps.toFixed(4)}, ${ps.toFixed(4)}, ${ps.toFixed(4)}) ` +
-			`rotateX(${mix(table.rx, show.rx, up).toFixed(2)}deg) rotateY(${mix(table.ry, show.ry, up).toFixed(2)}deg) ` +
-			`rotateX(${mix(table.lay, show.lay, up).toFixed(2)}deg) rotateZ(${mix(table.yaw, show.yaw, up).toFixed(2)}deg)`;
+		const nextPhoneOff = zoom >= 0.12 + 1 / 3;
+		if (!nextPhoneOff) {
+			const k = lapScale / scale0;
+			const lapWidth = (compact ? 0.88 : 1) * w * scale0;
+			const sTable = phoneHeight > 0 ? (lapWidth * 0.46) / phoneHeight : 0.4;
+			// Position the resting phone on the same physical plane as the desk.
+			// Rotate its centre with the board before interpolating toward the reader.
+			const unit = w * (compact ? 0.0088 : 0.01);
+			const bezel = compact ? unit * 1.8 : Math.max(10, unit * 1.3);
+			const lidH = displayH + bezel * 2;
+			const ax = rx * Math.PI / 180;
+			const ay = ry * Math.PI / 180;
+			const deskX = (compact ? -0.74 : -0.94) * (compact ? w * 0.88 : w);
+			const deskZ = displayH * (compact ? 1.04 : 1.08);
+			const phoneDepth = phoneHeight * 0.4615 * 0.0765 * sTable / scale0;
+			const deskY = lidH / 2 + unit * 1.5 + 3 - phoneDepth;
+			const turnedZ = -Math.sin(ay) * deskX + Math.cos(ay) * deskZ;
+			const table = {
+				x: lapX + (Math.cos(ay) * deskX + Math.sin(ay) * deskZ) * lapScale,
+				y: lapY + (Math.cos(ax) * deskY - Math.sin(ax) * turnedZ) * lapScale,
+				z: (Math.sin(ax) * deskY + Math.cos(ax) * turnedZ) * lapScale,
+				s: sTable * k,
+				rx,
+				ry,
+				lay: 90,
+				yaw: compact ? 24 : -16
+			};
+			const show = {
+				x: compact ? 0 : -0.17 * w,
+				y: compact ? -0.2 * h : 0.02 * h,
+				s: 1,
+				rx: 0,
+				ry: compact ? 0 : -14,
+				lay: 0,
+				yaw: 0
+			};
+			// It lifts in an arc rather than sliding straight across.
+			const arc = Math.sin(up * Math.PI) * 0.07 * h;
+			const px = mix(table.x, show.x, up);
+			const py = mix(table.y, show.y, up) - arc;
+			const ps = mix(table.s, show.s, up);
+			phoneRig.style.transform =
+				`translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, ${(table.z * (1 - up)).toFixed(1)}px) scale3d(${ps.toFixed(4)}, ${ps.toFixed(4)}, ${ps.toFixed(4)}) ` +
+				`rotateX(${mix(table.rx, show.rx, up).toFixed(2)}deg) rotateY(${mix(table.ry, show.ry, up).toFixed(2)}deg) ` +
+				`rotateX(${mix(table.lay, show.lay, up).toFixed(2)}deg) rotateZ(${mix(table.yaw, show.yaw, up).toFixed(2)}deg)`;
+		}
 
-		// Everything that is not a transform hangs off these numbers in CSS.
-		const style = track.style;
-		style.setProperty('--up', up.toFixed(4));
-		style.setProperty('--open', open.toFixed(4));
-		style.setProperty('--zoom', zoom.toFixed(4));
+		// Keep scroll writes on the layers that actually change. Inherited
+		// properties on the track would invalidate the entire 3D subtree.
+		if (previous?.up !== up) {
+			if (rig.parentElement) rig.parentElement.style.opacity = String(clamp01(1 - up * 1.15));
+			mobilePanel?.style.setProperty('--in', String(clamp01((up - 0.72) * 3.6)));
+		}
+		if (previous?.open !== open && wall) wall.style.opacity = String(clamp01((open - 0.2) * 2.6));
+		if (previous?.zoom !== zoom) {
+			if (phoneRig.parentElement) phoneRig.parentElement.style.opacity = String(clamp01(1 - (zoom - 0.12) * 3));
+			const glare = String(clamp01(1 - zoom * 1.6));
+			if (screenGlare) screenGlare.style.opacity = glare;
+			if (phoneGlare) phoneGlare.style.opacity = glare;
+			if (display && !compact) display.style.borderRadius = `calc(var(--u) * ${0.7 * (1 - zoom)})`;
+			else if (display) display.style.removeProperty('border-radius');
+			webPanel?.style.setProperty('--in', String(clamp01((zoom - 0.86) * 8)));
+		}
+		if (deskRig?.parentElement && (previous?.up !== up || previous.zoom !== zoom)) {
+			deskRig.parentElement.style.opacity = String(clamp01(1 - zoom * 2.6) * (1 - up * (compact ? 1 : 0.78)));
+		}
 
 		const nextPhoneUp = up > 0.86;
 		const nextZoomedIn = zoom > 0.985;
@@ -405,8 +447,6 @@
 		// a scene is at zero, and a 3D scene at zero opacity still costs its
 		// full set of layers unless it is actually hidden.
 		const nextLaptopOff = up > 0.875;
-		const nextPhoneOff = zoom > 0.46;
-		const nextDeskOff = zoom >= 1 / 2.6 || (compact && up === 1);
 		if (nextLaptopOff !== laptopOff) {
 			laptopOff = nextLaptopOff;
 			if (rig.parentElement) rig.parentElement.style.visibility = laptopOff ? 'hidden' : '';
@@ -422,10 +462,11 @@
 	}
 
 	function reapply() {
+		lastPose = undefined;
 		phoneHeight = phoneEl?.offsetHeight ?? 0;
 		stageW = stage?.offsetWidth ?? window.innerWidth;
 		stageH = stage?.offsetHeight ?? window.innerHeight;
-		if (track) update(parseFloat(track.style.getPropertyValue('--p')) || 0);
+		if (track) update(scrollProgress);
 	}
 
 	onMount(() => {
@@ -460,10 +501,12 @@
 
 	// The rigs only exist once there is something to show.
 	$effect(() => {
+		$reducedMotion;
 		all.length;
 		rig;
 		phoneRig;
-		requestAnimationFrame(reapply);
+		const frame = requestAnimationFrame(reapply);
+		return () => cancelAnimationFrame(frame);
 	});
 
 	const pad = (n: number) => String(n).padStart(2, '0');
@@ -566,7 +609,7 @@
 		class:phone-live={phoneLive}
 		class:web-live={webLive}
 		bind:this={track}
-		use:progress={{ onUpdate: update }}
+		use:progress={{ cssVar: null, onUpdate: update }}
 		data-section="projects"
 		data-mood="dusk"
 	>
@@ -578,7 +621,7 @@
 				<div class="rig" bind:this={deskRig}><Desk /></div>
 			</div>
 
-			<div class="caption" aria-hidden="true">
+			<div bind:this={caption} class="caption" aria-hidden="true">
 				<span class="u-label">04 — Work</span>
 				<p class="caption-line">Selected <span class="u-serif">work</span></p>
 			</div>
@@ -591,8 +634,8 @@
 							<div class="lid-front">
 								<span class="camera" aria-hidden="true"></span>
 
-								<div class="display">
-									<div class="wall">
+								<div bind:this={display} class="display">
+									<div bind:this={wall} class="wall">
 										<div class="wall-glow" aria-hidden="true"></div>
 
 										{#if web.length === 0}
@@ -662,7 +705,7 @@
 											</div>
 										{/if}
 									</div>
-									<div class="glare" aria-hidden="true"></div>
+									<div bind:this={screenGlare} class="glare" aria-hidden="true"></div>
 								</div>
 							</div>
 
@@ -718,7 +761,7 @@
 								{:else}
 									<div class="shot-layer"><Shot label="Mobile work, soon" /></div>
 								{/if}
-								<span class="glare" aria-hidden="true"></span>
+								<span bind:this={phoneGlare} class="glare" aria-hidden="true"></span>
 							</div>
 						</div>
 					</div>
@@ -727,7 +770,7 @@
 
 			<!-- ---- Mobile details -------------------------------------------- -->
 			{#if mproject}
-				<div class="panel mobile-panel theme-flutter" inert={!phoneLive} use:hold>
+				<div bind:this={mobilePanel} class="panel mobile-panel theme-flutter" inert={!phoneLive} use:hold>
 					<p class="panel-cap u-label">
 						<span class="cap-kind">Mobile</span>
 						<span>{pad(mi + 1)} / {pad(mobile.length)}</span>
@@ -745,7 +788,7 @@
 
 			<!-- ---- Web details, where the display is too small to hold them --- -->
 			{#if compact && wproject}
-				<div class="panel web-panel theme-svelte" inert={!webLive} use:hold>
+				<div bind:this={webPanel} class="panel web-panel theme-svelte" inert={!webLive} use:hold>
 					<p class="panel-cap u-label">
 						<span class="cap-kind">Web</span>
 						<span>{pad(wi + 1)} / {pad(web.length)}</span>
@@ -769,10 +812,6 @@
 
 <style>
 	.showcase {
-		--p: 0;
-		--up: 0;
-		--open: 0;
-		--zoom: 0;
 		/* The laptop's display is exactly one viewport. Everything about the
 		   device is measured in `--u`, one percent of that width, so the whole
 		   object scales with the window and never needs remeasuring. */
@@ -828,12 +867,10 @@
 	   would flatten the device into a card. */
 	.laptop-scene {
 		z-index: 1;
-		opacity: calc(1 - var(--up) * 1.15);
 	}
 
 	.phone-scene {
 		z-index: 2;
-		opacity: clamp(0, calc(1 - (var(--zoom) - 0.12) * 3), 1);
 	}
 
 	.rig {
@@ -844,15 +881,6 @@
 		will-change: transform;
 	}
 
-	/* The desk follows the camera and recedes while project details are read. */
-	.desk-scene {
-		opacity: calc(clamp(0, 1 - var(--zoom) * 2.6, 1) * (1 - var(--up) * 0.78));
-	}
-
-	.compact .desk-scene {
-		opacity: calc(clamp(0, 1 - var(--zoom) * 2.6, 1) * (1 - var(--up)));
-	}
-
 	/* ---- Caption ---------------------------------------------------------- */
 
 	.caption {
@@ -861,8 +889,6 @@
 		z-index: 3;
 		display: grid;
 		gap: var(--sp-4);
-		opacity: clamp(0, calc(1 - var(--p) * 11), 1);
-		transform: translate3d(0, calc(var(--p) * -160px), 0);
 		pointer-events: none;
 	}
 
@@ -880,6 +906,16 @@
 		color: var(--ember);
 	}
 
+	@media (max-height: 500px) and (orientation: landscape) {
+		.caption {
+			top: var(--header-h);
+		}
+
+		.caption-line {
+			font-size: clamp(2rem, 9vh, 4rem);
+		}
+	}
+
 	/* ---- Display ---------------------------------------------------------- */
 
 	.display {
@@ -891,7 +927,7 @@
 		overflow: hidden;
 		background: #000;
 		/* The glass has corners; the page does not. */
-		border-radius: calc(var(--u) * 0.7 * (1 - var(--zoom)));
+		border-radius: calc(var(--u) * 0.7);
 	}
 
 	.compact .display {
@@ -904,7 +940,7 @@
 		background: var(--panel);
 		color: var(--text);
 		/* The display wakes as the lid lifts. */
-		opacity: clamp(0, calc((var(--open) - 0.2) * 2.6), 1);
+		opacity: 0;
 	}
 
 	.wall-glow {
@@ -929,14 +965,12 @@
 		inset: 0;
 		z-index: 4;
 		background: linear-gradient(118deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.03) 32%, transparent 46%);
-		opacity: calc(1 - var(--zoom) * 1.6);
 		pointer-events: none;
 	}
 
 	.shot-layer {
 		position: absolute;
 		inset: 0;
-		will-change: transform, clip-path;
 	}
 
 	/* ---- Web showcase (inside the display) -------------------------------- */
@@ -1328,7 +1362,7 @@
 
 	/* Right of the handset, and short of the section rail's margin. */
 	.mobile-panel {
-		--in: clamp(0, calc((var(--up) - 0.72) * 3.6), 1);
+		--in: 0;
 		left: calc(50% + 2vw);
 		right: calc(var(--gutter) + 4.5rem);
 		top: 50%;
@@ -1342,7 +1376,7 @@
 	}
 
 	.web-panel {
-		--in: clamp(0, calc((var(--zoom) - 0.86) * 8), 1);
+		--in: 0;
 		left: var(--gutter);
 		right: var(--gutter);
 		bottom: clamp(1rem, 3svh, 2rem);
@@ -1376,7 +1410,7 @@
 		position: absolute;
 		inset: 0;
 		transform-origin: 50% 100%;
-		transform: rotateX(-84deg);
+		transform: rotateX(-89.5deg);
 		transform-style: preserve-3d;
 		will-change: transform;
 	}
